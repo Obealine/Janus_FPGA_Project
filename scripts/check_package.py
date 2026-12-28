@@ -36,6 +36,15 @@ def main() -> int:
         PACKAGE / "docs" / "02_operator_research.md",
         PACKAGE / "docs" / "04_operator_comparison.md",
         PACKAGE / "configs" / "janus_pro_1b.json",
+        PACKAGE / "control" / "tvgen" / "app" / "main.cpp",
+        PACKAGE / "control" / "tvgen" / "app" / "tvgen_core.cpp",
+        PACKAGE / "control" / "tvgen" / "app" / "tvgen_dynamic.cpp",
+        PACKAGE / "control" / "tvgen" / "iq" / "iq_api.h",
+        PACKAGE / "control" / "tvgen" / "iq" / "modules" / "ur_iq.cpp",
+        PACKAGE / "control" / "tvgen" / "hal" / "aiacc_smi_iq.h",
+        PACKAGE / "control" / "tvgen" / "op" / "matmul_f16" / "matmul_f16_op.cpp",
+        PACKAGE / "control" / "tvgen" / "op" / "rsqrt" / "rsqrt_op.cpp",
+        PACKAGE / "control" / "tvgen" / "op" / "softmax" / "softmax_op.cpp",
     ]
     for path in required:
         if not path.exists():
@@ -60,6 +69,10 @@ def main() -> int:
         "janus_kv_cache_ctrl",
         "janus_attention_ctrl",
         "janus_gen_head_ctrl",
+        "janus_siglip_patch_ctrl",
+        "janus_vision_align_ctrl",
+        "janus_token_embed_ctrl",
+        "janus_vq_decode_ctrl",
         "janus_stream_top",
     ):
         matches = list((PACKAGE / "rtl" / "SMC" / "janus").glob(f"{module}.*"))
@@ -76,6 +89,10 @@ def main() -> int:
         "janus_attention",
         "janus_kv_cache",
         "janus_gen_head",
+        "janus_siglip_patch",
+        "janus_vision_align",
+        "janus_token_embed",
+        "janus_vq_decode",
     ):
         source = op_root / name / f"{name}_op.cpp"
         header = op_root / name / f"{name}_op.h"

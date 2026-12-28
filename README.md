@@ -16,7 +16,7 @@ Janus_FPGA_Project/
 │  ├─ Top/       janus_smi_smc_top.sv
 │  └─ janus_standalone.f
 ├─ control/
-│  └─ tvgen/     C++ OpBase 算子和最小依赖
+│  └─ tvgen/     完整 TVGen、IQ、HAL、GPLPU 底层算子和 Janus OpBase
 ├─ reference/    无 PyTorch 依赖的 Python 参考框架
 ├─ configs/      Janus 和 Llama2 参考配置
 ├─ docs/         架构、算子和部署说明
@@ -32,9 +32,8 @@ Janus_FPGA_Project/
 janus_smi_ctrl
        ↓
 janus_stream_top
-       ├─ RMSNorm
-       ├─ RoPE
-       └─ CFG
+       ├─ RMSNorm / RoPE / CFG 流式核
+       └─ Attention / KV / 视觉 / VQ 控制器
 ```
 
 `i_op` 的取值为 0 RMSNorm、1 RoPE、2 CFG。`i_start` 建议先单独拉高一个
@@ -54,6 +53,7 @@ python .\reference\check_framework.py
 
 ## 集成边界
 
-当前版本提供 P0 RTL 和控制层边界。RMSNorm 的 FP32 reduction/rsqrt、完整
-Attention softmax/V 累加、Janus 生成头矩阵乘、SigLIP、VQ Decoder、权重
-量化和 U280 bitstream 仍需要按 `docs/03_deployment.md` 接入。
+当前版本已经补齐可复用的 TVGen 主流程、IQ 编码器、底层 GPLPU 算子后端、
+Janus 视觉/生成控制算子和对应 RTL 地址控制器。RMSNorm 的 FP32
+reduction/rsqrt、Attention 的实际 softmax/V 累加、投影矩阵乘法、VQ 像素
+解码、权重量化和 U280 bitstream 仍需要在目标 Vivado 工程中完成连接和验证。

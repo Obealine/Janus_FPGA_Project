@@ -43,10 +43,15 @@ SMC/janus/janus_fp16_vec_add.v
 SMC/janus/janus_fp16_vec_mul.v
 SMC/janus/janus_rmsnorm.v
 SMC/janus/janus_rope.v
+SMC/janus/janus_rope_half.v
 SMC/janus/janus_cfg.v
 SMC/janus/janus_kv_cache_ctrl.v
 SMC/janus/janus_gen_head_ctrl.v
 SMC/janus/janus_attention_ctrl.v
+SMC/janus/janus_siglip_patch_ctrl.v
+SMC/janus/janus_vision_align_ctrl.v
+SMC/janus/janus_token_embed_ctrl.v
+SMC/janus/janus_vq_decode_ctrl.v
 SMC/janus/janus_stream_top.sv
 SMC/fpto_int/fpto_int.v
 SMC/fpto_int/fpto_int_array.v

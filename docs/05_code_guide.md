@@ -4,7 +4,7 @@
 
 ## RTL 层
 
-路径是 `GPLPU1.0/Chip architecture/src/SMC/janus/`。核心算子包括 FP16
+路径是 `Janus_FPGA_Project/rtl/SMC/janus/`。核心算子包括 FP16
 向量加法、FP16 向量乘法、RMSNorm、RoPE、CFG、K/V Cache、Attention 地址
 控制和图像 token 生成控制。所有算术模块都是时钟同步的 Verilog，复用
 GPLPU 现有 `fp16_adder_pipeline` 和 `fp16_multiplier`，并已经加入
@@ -12,7 +12,7 @@ GPLPU 现有 `fp16_adder_pipeline` 和 `fp16_multiplier`，并已经加入
 
 ## C++ 控制层
 
-路径是 `GPLPU1.0/Complier/tvgen/op/`。每个 `janus_*` 目录都有与 GPLPU
+路径是 `Janus_FPGA_Project/control/tvgen/op/`。每个 `janus_*` 目录都有与 GPLPU
 相同的 `.h/.cpp` 算子结构，继承 `OpBase`，实现 `compile`、golden、数据
 生成和随机请求填充，并使用 `REGISTER_OP` 注册。
 
@@ -21,7 +21,9 @@ GPLPU 现有 `fp16_adder_pipeline` 和 `fp16_multiplier`，并已经加入
 电脑没有 g++、Vivado 或 Verilator，因此没有安装依赖。可以运行
 
 ```powershell
-C:\Users\21491\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe .\Janus_demo\check_gplpu_janus.py
+python .\scripts\check_package.py
+python .\scripts\check_reference.py
+python .\scripts\test_math.py
 ```
 
 脚本只检查源文件、模块声明、括号结构、主 RTL 文件列表和 `OpBase` 接口，
