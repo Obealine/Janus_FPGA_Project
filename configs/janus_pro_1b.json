@@ -1,0 +1,17 @@
+{
+  "model": "Janus-Pro-1B",
+  "language_layers": 24,
+  "hidden_size": 2048,
+  "intermediate_size": 5632,
+  "attention_heads": 16,
+  "head_dim": 128,
+  "vocab_size": 102400,
+  "rms_norm_eps": 1e-6,
+  "image_size": 384,
+  "patch_size": 16,
+  "image_token_count": 576,
+  "image_token_size": 16384,
+  "image_token_embed_dim": 8,
+  "kv_max": 1024,
+  "prompt_max": 256
+}

@@ -1,0 +1,42 @@
+# Python cache and local environments
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# C++ and TVGen build outputs
+control/tvgen/out/
+control/tvgen/*.o
+control/tvgen/*.obj
+control/tvgen/*.exe
+
+# Vivado and simulator outputs
+.Xil/
+*.jou
+*.log
+*.wdb
+*.str
+*.pb
+*.dcp
+*.bit
+*.bin
+*.xpr
+*.xsa
+vivado_project/
+sim_build/
+
+# Large or private model artifacts
+weights/original_bf16/
+weights/awq_w4/
+weights/packed_hbm/
+*.safetensors
+*.ckpt
+*.pth
+*.pt
+*.bin
+
+# OS/editor files
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

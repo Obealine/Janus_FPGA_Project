@@ -1,0 +1,5 @@
+$ErrorActionPreference = "Stop"
+$python = "python"
+& $python "$PSScriptRoot\check_package.py"
+& $python "$PSScriptRoot\check_reference.py"
+& $python "$PSScriptRoot\test_math.py"

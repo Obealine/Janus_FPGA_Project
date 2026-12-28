@@ -1,0 +1,11 @@
+{
+  "model": "Llama-2-7B",
+  "language_layers": 32,
+  "hidden_size": 4096,
+  "intermediate_size": 11008,
+  "attention_heads": 32,
+  "head_dim": 128,
+  "vocab_size": 32000,
+  "rms_norm_eps": 1e-5,
+  "max_position_embeddings": 4096
+}
