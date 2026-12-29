@@ -1,5 +1,7 @@
 # DeepSeek Janus-Pro-1B 在 GPLPU1.0 U280 上的算子调研
 
+按算子查看 C++、IQ、SMC 的复用结论和缺口，请看[算子复用表](07_operator_reuse_matrix.md)。
+
 ## 结论摘要
 
 项目中的“DeepSeek 模型”按现有方案应理解为 `deepseek-ai/Janus-Pro-1B`。它包含四条计算链路。
@@ -36,7 +38,7 @@
 | SigLIP | 384×384，patch 16，24×24=576 Token，宽度 1024，24 层，16 头 |
 | image codebook | 16384 个码，码向量维度 8 |
 | image token count | 576，即 24×24 |
-| image generation head | 2048 → GELU → 16384 |
+| image generation head | 2048 → 2048 → GELU → 16384 |
 | image token aligner | 8 → 2048 → GELU → 2048 |
 | image aligner | 1024 → 2048 → GELU → 2048 |
 
@@ -65,7 +67,9 @@ Janus-Pro-1B 的 Hugging Face 配置中 `torch_dtype` 是 bfloat16，仓库提�
 
 最后还需要最终 RMSNorm、Token Embedding 和 LM Head。LM Head 的输出是 `[B,102400]`，不能沿用当前固定的 32000 类规格。
 
-### 2.2 可以直接复用的算子
+### 2.2 可以沿用的计算结构
+
+以下结构仍需按 Janus 参数生成指令并核验接口。QK、Softmax、XV 和 SiLU 可先用主机实现。
 
 - W4 MatMul 或 dense MatMul 的基本计算结构
 - RMSNorm 的 ReduceMeanSquare、Rsqrt、逐元素 Mul 和权重 Mul 分解
@@ -93,7 +97,7 @@ Janus-Pro-1B 的 Hugging Face 配置中 `torch_dtype` 是 bfloat16，仓库提�
 
 这是推荐的第一阶段。流程是文字提示词 → Llama → 图像码本索引 → VQ 解码。
 
-### 3.1 必须上板的语言和生成算子
+### 3.1 文生图所需的语言和生成算子
 
 1. Janus 维度的 Token Embedding。首版可以继续放在 CPU。
 2. 24 层 Llama 的 Decode W4 MatMul 或 BF16 MatMul。
@@ -156,11 +160,12 @@ Patch Embedding 可以用专用 Conv2D，也可以转换为 im2col 加 MatMul。
 4. QKᵀ，输出 `[1,16,576,576]`
 5. 缩放、Softmax、Attention×V
 6. 输出线性层，1024→1024
-7. LayerScale 的逐通道 Mul。推理时 Dropout 和 DropPath 可以移除
-8. 残差 Add
-9. 第二个 LayerNorm
-10. MLP，1024→4096→GELU→1024
-11. 第二次 LayerScale 和残差 Add
+7. 残差 Add
+8. 第二个 LayerNorm
+9. MLP，1024→4096→GELU→1024
+10. 第二次残差 Add
+
+默认配置下 LayerScale 为恒等映射，视觉编码器保留 Patch 序列并跳过 Attention Pooling，推理时关闭 Dropout 和 DropPath。
 
 SigLIP 是双向视觉注意力，不需要 Llama 的因果 Mask。现有 `matmul_qk` 和 `matmul_xv` 的数学结构可以复用，但需要新增不带因果 Mask 的 576×576、16 头规格。
 
@@ -181,8 +186,8 @@ SigLIP 输出经过两层 MLP。
 - Janus 维度的 W4 MatMul 或 BF16 MatMul
 - 2048 维 RMSNorm，epsilon=1e-6
 - 16 头 RoPE、QK、Softmax、XV 和 KV Cache
-- 2048→2048→16384 的生成头
-- 16384→8→2048 的图像 Token Embedding 与生成对齐 MLP
+- 2048→2048→GELU→16384 的生成头
+- 16384×8 的图像 Token Embedding 与 8→2048→GELU→2048 的生成对齐 MLP
 - CFG 的 Sub、标量 Mul、Add
 - 16384 类 Softmax 和采样，首版可由 CPU 完成
 
@@ -194,7 +199,7 @@ SigLIP 输出经过两层 MLP。
 - 无 Mask 的 576×576 双向注意力
 - GELU
 - 1024→4096→1024 的视觉 MLP
-- LayerScale、残差 Add 和视觉到文本的 Scatter
+- 残差 Add 和视觉到文本的 Scatter
 
 ### P2，全 FPGA 图像还原
 
@@ -214,7 +219,7 @@ Janus-Pro 的通信方案使用 SigLIP 做发送端图像描述，接收端使�
 
 1. Janus-Pro checkpoint 是 BF16 dense 权重，而 GPLPU 当前 Llama 运行时按 AWQ w4f16 读取。必须先完成量化校准、qweight/qzeros/scales 生成、AWQ 交错还原和 U280 物理打包验证。
 2. 如果只量化语言主干，生成头和视觉/ VQ 模块可以暂时保留 BF16。若要求全 FPGA，建议统一定义 BF16/FP16 dense MatMul 和 Conv 权重布局，避免把所有卷积强行伪装成 AWQ W4。
-3. Janus 词表 102400，LM Head 的权重和输出规模约为当前 Llama2 Demo 的 3.2 倍。文本理解路径需要重新评估 HBM 常驻和 C2H logits 读回时间。
+3. Janus 词表 102400，LM Head 的输出元素数是当前 Llama2 Demo 的 3.2 倍。输入宽度减半，同精度权重容量为原来的 1.6 倍。文本理解路径需要重新评估 HBM 常驻和 C2H logits 读回时间。
 4. Janus 的图像生成路径主要使用 16384 类生成头，不一定需要文本 LM Head。接收端首版可以先不把 102400 类 LM Head 放入图像生成链路。
 5. 576 个图像 Token 加上提示词长度会超过现有 KV cache 的 256 槽。建议把 `PROMPT_MAX` 和 `KV_MAX` 从同一个常量拆开。首版可以采用 `PROMPT_MAX=256`、`KV_MAX=1024`，并单独生成 decode attention 的 IQ 规格。
 6. CFG 的两路推理要求两份 KV Cache。以 24 层、hidden=2048、KV_MAX=1024、FP16/BF16 各 2 字节估算，单分支 K/V 约 192 MiB，两路约 384 MiB，还要加权重和中间缓冲。
@@ -236,7 +241,7 @@ Janus-Pro 的通信方案使用 SigLIP 做发送端图像描述，接收端使�
 
 ### 阶段三，上板生成头和图像 Token 对齐
 
-加入 2048→2048→16384 生成头、16384→8→2048 生成对齐 MLP。先只做单分支调试，再打开条件/无条件两路。重点检查两路 KV Cache 是否独立，图像 Token 是否按相同步号送回两路。
+加入 2048→2048→GELU→16384 生成头、16384×8 回嵌表和 8→2048→GELU→2048 生成对齐 MLP。先只做单分支调试，再打开条件/无条件两路。重点检查两路 KV Cache 是否独立，图像 Token 是否按相同步号送回两路。
 
 ### 阶段四，接入 SigLIP
 
@@ -280,21 +285,9 @@ Janus-Pro 的通信方案使用 SigLIP 做发送端图像描述，接收端使�
 
 本报告以工作区中的 U280 方案文档、GPLPU1.0 当前可见代码和公开 Janus-Pro-1B 配置为依据。文档中的 BF16、INT8 和 INT4 容量值是估算，尚未替代真实 checkpoint 的逐 tensor 统计。GPLPU 仓库同时包含已上板 runner、host fallback 和较早的 stub 代码路径，因此“已跑通”应以实际 bit、IQ 目录和跑测日志为准。本文没有声称 Janus-Pro-1B 已经在 U280 上完成部署验证。
 
-## 10. 已生成的 GPLPU 代码框架
+## 10. 独立工程中的实现入口
 
-本工作区已经按 GPLPU 的原有层级加入首批可综合代码。
-
-- RTL 位于 `Chip architecture/src/SMC/janus/`，包括 FP16 向量加法/乘法、RMSNorm 数据通路、RoPE、CFG、K/V Cache 控制、Attention 地址控制、图像 token 生成控制和 `janus_stream_top`。
-- C++ 控制层位于 `Complier/tvgen/op/janus_*`，每个算子继承 `OpBase`，实现 IQ schedule、golden、输入数据生成和随机请求填充。
-- `smc_rtl_f.f` 已包含新增 RTL，`Complier/tvgen/op/JANUS_README.md` 记录 IQ 映射和保留 IQ 约定。
-- 在没有编译器和 Vivado 的电脑上，使用 `Janus_demo/check_gplpu_janus.py` 做源文件和接口契约检查。
-
-这批代码提供了 FPGA 集成边界。RMSNorm 的 FP32 reduction/rsqrt、Attention 的 softmax/V 累加、Janus 生成头和权重打包仍需接入 GPLPU 现有 IQ 资源并完成目标板综合，不能把当前源代码检查结果当作完整 bitstream 验证。
-
-## 11. 独立 SMI + SMC 目录
-
-为便于脱离 GPLPU 主工程做仿真和后续 Vivado 集成，工作区另生成了
-`Janus_FPGA_Standalone/`。其中 `rtl/SMI` 保留 GPLPU SMI、IQ、AXI wrapper
-和 `smi_top`，`rtl/SMC` 保留 GPLPU SMC 全部模块并包含 Janus 算术核，
-`rtl/Top/janus_smi_smc_top.sv` 提供独立的 SMI→SMC 流接口，
-`rtl/standalone.f` 是展开后的完整文件列表，不依赖父目录相对路径。
+- [控制层算子](../control/tvgen/op/) 包括原有底层算子和 Janus 的 `OpBase` 组合算子。[LSU](../control/tvgen/load_store_v3/) 负责访存与分块。
+- [SMI](../rtl/SMI/) 和 [SMC](../rtl/SMC/) 保留 GPLPU 的基础模块。[Janus RTL](../rtl/SMC/janus/) 收录流式核及各类控制器。
+- [独立顶层](../rtl/Top/janus_smi_smc_top.sv) 当前只接 RMSNorm 乘法段、RoPE 和 CFG。[编译文件列表](../rtl/janus_standalone.f) 还含未接入顶层的模块。
+- [工程检查](../scripts/check_package.py) 与 [Python 框架检查](../scripts/check_reference.py) 用于源文件和接口检查。接入真实 IQ、权重和板卡前，请逐项核查[算子复用表](07_operator_reuse_matrix.md)中的集成问题。

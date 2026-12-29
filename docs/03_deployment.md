@@ -15,8 +15,8 @@
 
 ## 阶段四
 
-接入真实 SMI AXI 下载路径，并把保留 IQ 94 以上的 Janus 控制流映射到
-SMI 指令译码器。
+接入真实 SMI AXI 下载路径。将 IQ 94～98 的预留标记拆成现有指令，
+或在解决编号冲突后扩展译码。先按[算子复用表](07_operator_reuse_matrix.md)的 S01、S02 核对路由与写回。
 
 ## 阶段五
 
@@ -26,7 +26,8 @@ SMI 指令译码器。
 W4 MatMul
 FP32 reduction/rsqrt
 Attention softmax/V accumulation
-2048→8→16384 generation head
+2048→2048→GELU→16384 generation head
+Embedding(16384, 8) and 8→2048→GELU→2048 generation aligner
 SigLIP
 VQ Decoder
 ```
